@@ -1,18 +1,18 @@
 "use strict";
 
 /*
- * MODIFICA: 09/12/2026 - 19:50
- * DESCRIZIONE: introduce la lettura e l'aggiornamento non distruttivo del tag MP4 MAGem_ID.
- * MOTIVO: registrare l'identificatore previsto dall'architettura v0.2 senza ricodificare audio o video.
- * AMBITO: modulo di prova isolato per creare una copia MP4 con MAGem_ID; mai usato sui file sorgente.
+ * MODIFICA: 13/12/2026 - 19:24 CET
+ * DESCRIZIONE: scrive il tag canonico MAGem_Marker_ID nelle copie MP4, senza ricodificare audio o video.
+ * MOTIVO: uniformare il nuovo identificatore; i vecchi MAGem_ID vengono riconosciuti dal lettore e migrati su copia.
+ * AMBITO: modulo di prova isolato per creare una copia MP4 con MAGem_Marker_ID; mai usato sui file sorgente.
  */
 
 (() => {
-  const TAG_NAME = "MAGem_ID";
+  const TAG_NAME = "MAGem_Marker_ID";
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
-  function fail(message) { throw new Error("MP4 MAGem_ID: " + message); }
+  function fail(message) { throw new Error("MP4 MAGem_Marker_ID: " + message); }
   function readU32(bytes, offset) {
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, false);
   }
@@ -109,10 +109,10 @@
       if (!key || key.namespace !== "mdta" || key.name !== TAG_NAME) continue;
       const dataBox = parseBoxes(item.bytes, item.headerSize, item.size).find(child => child.type === "data");
       if (!dataBox || dataBox.size < dataBox.headerSize + 8) continue;
-      if (readU32(dataBox.bytes, dataBox.headerSize) !== 1) fail("MAGem_ID non è codificato come testo UTF-8.");
+      if (readU32(dataBox.bytes, dataBox.headerSize) !== 1) fail("MAGem_Marker_ID non è codificato come testo UTF-8.");
       values.push(decoder.decode(dataBox.bytes.subarray(dataBox.headerSize + 8, dataBox.size)));
     }
-    if (values.length > 1 && new Set(values).size > 1) fail("sono presenti valori MAGem_ID discordanti.");
+    if (values.length > 1 && new Set(values).size > 1) fail("sono presenti valori MAGem_Marker_ID discordanti.");
     return values.length ? values[values.length - 1] : null;
   }
   function findMetaBoxes(moovChildren) {
@@ -175,7 +175,7 @@
 
   function read(bytes) {
     const values = locate(bytes).metas.map(readMetaTag).filter(value => value !== null);
-    if (values.length > 1 && new Set(values).size > 1) fail("metadati MAGem_ID discordanti.");
+    if (values.length > 1 && new Set(values).size > 1) fail("metadati MAGem_Marker_ID discordanti.");
     return values.length ? values[values.length - 1] : null;
   }
   function makeKeyEntry() {
@@ -227,10 +227,10 @@
       box("ilst", makeTagItem(1, value)));
   }
   function prepareWrite(bytes, value) {
-    if (typeof value !== "string" || !/^\d{8}_\d{6}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) fail("formato MAGem_ID non valido; atteso YYYYMMDD_HHMMSS_UUID.");
+    if (typeof value !== "string" || !/^\d{8}_\d{6}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) fail("formato MAGem_Marker_ID non valido; atteso YYYYMMDD_HHMMSS_UUID.");
     const { moov, moovChildren, mdats, requiresOffsetAdjustment, metas } = locate(bytes);
     const existingId = read(bytes);
-    if (existingId && existingId !== value) fail("MAGem_ID già assegnato e immutabile; aggiornamento rifiutato.");
+    if (existingId && existingId !== value) fail("MAGem_Marker_ID già assegnato e immutabile; aggiornamento rifiutato.");
     if (existingId === value) return {
       moovOffset: moov.start, oldMoovSize: moov.size, newMoov: moov.bytes,
       outputSize: bytes.length, delta: 0, unchanged: true
