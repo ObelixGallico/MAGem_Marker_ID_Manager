@@ -2,8 +2,8 @@
 
 /*
  * MODIFICA: 13/12/2026 - 19:24 CET
- * DESCRIZIONE: scrive il tag canonico MAGem_Marker_ID nelle copie MP4, senza ricodificare audio o video.
- * MOTIVO: uniformare il nuovo identificatore; i vecchi MAGem_ID vengono riconosciuti dal lettore e migrati su copia.
+ * DESCRIZIONE: scrive il tag canonico MAGem_Marker_ID nelle copie MP4 e aggiorna correttamente i meta annidati in udta.
+ * MOTIVO: uniformare il nuovo identificatore e correggere la sostituzione del box meta durante la migrazione, sempre su copia.
  * AMBITO: modulo di prova isolato per creare una copia MP4 con MAGem_Marker_ID; mai usato sui file sorgente.
  */
 
@@ -246,7 +246,7 @@
       const updatedMeta = updateMeta(matchingMeta, value);
       if (matchingMeta.parent) {
         const newUdta = box("udta", ...matchingMeta.parentChildren.map(item =>
-          item === matchingMeta ? updatedMeta : item.bytes
+          item.start === matchingMeta.start ? updatedMeta : item.bytes
         ));
         newMoov = box("moov", ...moovChildren.map(item =>
           item === matchingMeta.parent ? newUdta : item.bytes
