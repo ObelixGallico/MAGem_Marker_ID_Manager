@@ -1,4 +1,8 @@
 /* MAGem Marker ID Manager — lettore MP4 in sola lettura
+ * MODIFICA: 16/12/2026 - 22:20 CET
+ * DESCRIZIONE: legge anche MAGem_Folder_ID mantenendo la lettura del vecchio MAGem_ID.
+ * MOTIVO: verificare entrambi gli identificatori durante la migrazione.
+ * AMBITO: DEV, sola lettura
  * MODIFICA: 13/12/2026 - 19:24 CET
  * DESCRIZIONE: legge MAGem_Marker_ID e riconosce in sola lettura il vecchio MAGem_ID per migrazione.
  * MOTIVO: adottare il nome canonico senza perdere gli identificatori già assegnati.
@@ -11,6 +15,7 @@
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const TAG_NAME = "MAGem_Marker_ID";
   const LEGACY_TAG_NAME = "MAGem_ID";
+  const FOLDER_TAG_NAME = "MAGem_Folder_ID";
   function fail(message) { throw new Error("Lettura MP4: " + message); }
   function u32(b,o){return new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(o,false);}
   function u64(b,o){return new DataView(b.buffer,b.byteOffset,b.byteLength).getBigUint64(o,false);}
@@ -52,7 +57,7 @@
     for(const item of boxes(ilst.bytes,ilst.headerSize,ilst.size)){
       const index=item.type.split("").reduce((v,c)=>(v*256+c.charCodeAt(0))>>>0,0);
       const key=entries[index-1];
-      if(!key||key.namespace!=="mdta"||![TAG_NAME,LEGACY_TAG_NAME].includes(key.name))continue;
+      if(!key||key.namespace!=="mdta"||![TAG_NAME,LEGACY_TAG_NAME,FOLDER_TAG_NAME].includes(key.name))continue;
       const data=boxes(item.bytes,item.headerSize,item.size).find(x=>x.type==="data");
       if(!data||data.size<data.headerSize+8)continue;
       if(u32(data.bytes,data.headerSize)!==1)fail("MAGem_Marker_ID non codificato come testo UTF-8");
@@ -60,11 +65,12 @@
     }
     const canonical=values.filter(x=>x.name===TAG_NAME).map(x=>x.value);
     const legacy=values.filter(x=>x.name===LEGACY_TAG_NAME).map(x=>x.value);
-    if(new Set(canonical).size>1||new Set(legacy).size>1)fail("valori identificatore discordanti");
+    const folder=values.filter(x=>x.name===FOLDER_TAG_NAME).map(x=>x.value);
+    if(new Set(canonical).size>1||new Set(legacy).size>1||new Set(folder).size>1)fail("valori identificatore discordanti");
     if(canonical.length&&legacy.length&&canonical.at(-1)!==legacy.at(-1))
       fail("MAGem_Marker_ID e MAGem_ID contengono identificatori diversi");
     return {magemMarkerId:canonical.at(-1)||legacy.at(-1)||null,
-      legacyMagemId:legacy.at(-1)||null,needsMigration:!canonical.length&&!!legacy.length};
+      legacyMagemId:legacy.at(-1)||null,magemFolderId:folder.at(-1)||null,needsMigration:!canonical.length&&!!legacy.length};
   }
   function locate(b){
     const top=boxes(b),moov=top.find(x=>x.type==="moov");
@@ -94,6 +100,7 @@
     const canonical=records.map(x=>x.magemMarkerId).filter(Boolean);
     if(new Set(canonical).size>1)fail("identificatori video discordanti tra i box MP4");
     return {magemMarkerId:canonical.at(-1)||null,
+      magemFolderId:records.map(x=>x.magemFolderId).filter(Boolean).at(-1)||null,
       legacyMagemId:records.map(x=>x.legacyMagemId).filter(Boolean).at(-1)||null,
       needsMigration:records.some(x=>x.needsMigration),
       recordingDate:recordingDate(found.children),bytes:b.length};

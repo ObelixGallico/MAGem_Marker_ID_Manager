@@ -1,6 +1,14 @@
 "use strict";
 
 /*
+ * MODIFICA: 16/12/2026 - 22:20 CET
+ * DESCRIZIONE: estende lettore e writer MP4 al tag MAGem_Folder_ID, mantenendo immutabilità e verifica separata.
+ * MOTIVO: associare il filmato alla cartella di origine senza confondere i due identificatori.
+ * AMBITO: DEV; scrittura sempre su copia, mai sul file sorgente.
+ */
+
+
+/*
  * MODIFICA: 13/12/2026 - 19:24 CET
  * DESCRIZIONE: scrive il tag canonico MAGem_Marker_ID nelle copie MP4 e aggiorna correttamente i meta annidati in udta.
  * MOTIVO: uniformare il nuovo identificatore e correggere la sostituzione del box meta durante la migrazione, sempre su copia.
@@ -9,6 +17,7 @@
 
 (() => {
   const TAG_NAME = "MAGem_Marker_ID";
+  const FOLDER_TAG_NAME = "MAGem_Folder_ID";
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -82,7 +91,7 @@
     const childStart = meta.headerSize + (hasFullBoxHeader ? 4 : 0);
     return { hasFullBoxHeader, prefix, children: parseBoxes(meta.bytes, childStart, meta.size) };
   }
-  function readMetaTag(meta) {
+  function readMetaTag(meta, tagName = TAG_NAME) {
     const parsed = metaChildren(meta);
     const keysBox = parsed.children.find(item => item.type === "keys");
     const ilstBox = parsed.children.find(item => item.type === "ilst");
@@ -106,7 +115,7 @@
     for (const item of items) {
       const index = item.type.split("").reduce((v, c) => (v * 256 + c.charCodeAt(0)) >>> 0, 0);
       const key = keys[index - 1];
-      if (!key || key.namespace !== "mdta" || key.name !== TAG_NAME) continue;
+      if (!key || key.namespace !== "mdta" || key.name !== tagName) continue;
       const dataBox = parseBoxes(item.bytes, item.headerSize, item.size).find(child => child.type === "data");
       if (!dataBox || dataBox.size < dataBox.headerSize + 8) continue;
       if (readU32(dataBox.bytes, dataBox.headerSize) !== 1) fail("MAGem_Marker_ID non è codificato come testo UTF-8.");
@@ -173,13 +182,13 @@
     return adjust(root[0]);
   }
 
-  function read(bytes) {
-    const values = locate(bytes).metas.map(readMetaTag).filter(value => value !== null);
-    if (values.length > 1 && new Set(values).size > 1) fail("metadati MAGem_Marker_ID discordanti.");
+  function read(bytes, tagName = TAG_NAME) {
+    const values = locate(bytes).metas.map(meta => readMetaTag(meta, tagName)).filter(value => value !== null);
+    if (values.length > 1 && new Set(values).size > 1) fail("metadati " + tagName + " discordanti.");
     return values.length ? values[values.length - 1] : null;
   }
-  function makeKeyEntry() {
-    const name = encoder.encode(TAG_NAME);
+  function makeKeyEntry(tagName = TAG_NAME) {
+    const name = encoder.encode(tagName);
     return concat([writeU32(name.length + 8), encoder.encode("mdta"), name]);
   }
   function makeTagItem(index, value) {
@@ -187,7 +196,7 @@
     const type = new Uint8Array([(index >>> 24) & 255, (index >>> 16) & 255, (index >>> 8) & 255, index & 255]);
     return box(ascii(type, 0, 4), data);
   }
-  function updateMeta(meta, value) {
+  function updateMeta(meta, value, tagName = TAG_NAME) {
     const parsed = metaChildren(meta);
     const keysBox = parsed.children.find(item => item.type === "keys");
     const ilstBox = parsed.children.find(item => item.type === "ilst");
@@ -204,9 +213,9 @@
     }
     if (ilstBox) items = parseBoxes(ilstBox.bytes, ilstBox.headerSize, ilstBox.size);
     let index = keys.findIndex(entry =>
-      ascii(entry, 4, 8) === "mdta" && decoder.decode(entry.subarray(8)) === TAG_NAME
+      ascii(entry, 4, 8) === "mdta" && decoder.decode(entry.subarray(8)) === tagName
     ) + 1;
-    if (index === 0) { keys.push(makeKeyEntry()); index = keys.length; }
+    if (index === 0) { keys.push(makeKeyEntry(tagName)); index = keys.length; }
     const newKeys = box("keys", writeU32(0), writeU32(keys.length), ...keys);
     const newItems = items.filter(item => {
       const itemIndex = item.type.split("").reduce((n, c) => (n * 256 + c.charCodeAt(0)) >>> 0, 0);
@@ -221,16 +230,16 @@
     if (!ilstBox) children.push(newIlst);
     return box("meta", ...(parsed.prefix ? [parsed.prefix] : []), ...children);
   }
-  function makeNewMeta(value) {
+  function makeNewMeta(value, tagName = TAG_NAME) {
     const hdlr = box("hdlr", writeU32(0), writeU32(0), encoder.encode("mdta"), new Uint8Array(12), new Uint8Array([0]));
-    return box("meta", writeU32(0), hdlr, box("keys", writeU32(0), writeU32(1), makeKeyEntry()),
+    return box("meta", writeU32(0), hdlr, box("keys", writeU32(0), writeU32(1), makeKeyEntry(tagName)),
       box("ilst", makeTagItem(1, value)));
   }
   function prepareWrite(bytes, value) {
     if (typeof value !== "string" || !/^\d{8}_\d{6}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) fail("formato MAGem_Marker_ID non valido; atteso YYYYMMDD_HHMMSS_UUID.");
     const { moov, moovChildren, mdats, requiresOffsetAdjustment, metas } = locate(bytes);
-    const existingId = read(bytes);
-    if (existingId && existingId !== value) fail("MAGem_Marker_ID già assegnato e immutabile; aggiornamento rifiutato.");
+    const existingId = read(bytes, tagName);
+    if (existingId && existingId !== value) fail(tagName + " già assegnato e immutabile; aggiornamento rifiutato.");
     if (existingId === value) return {
       moovOffset: moov.start, oldMoovSize: moov.size, newMoov: moov.bytes,
       outputSize: bytes.length, delta: 0, unchanged: true
@@ -243,7 +252,7 @@
     });
     let newMoov;
     if (matchingMeta) {
-      const updatedMeta = updateMeta(matchingMeta, value);
+      const updatedMeta = updateMeta(matchingMeta, value, tagName);
       if (matchingMeta.parent) {
         const newUdta = box("udta", ...matchingMeta.parentChildren.map(item =>
           item.start === matchingMeta.start ? updatedMeta : item.bytes
@@ -257,7 +266,7 @@
         ));
       }
     } else {
-      const newMeta = makeNewMeta(value);
+      const newMeta = makeNewMeta(value, tagName);
       const udta = moovChildren.find(item => item.type === "udta");
       if (udta) {
         const children = parseBoxes(udta.bytes, udta.headerSize, udta.size);
@@ -303,5 +312,5 @@
     out.set(bytes.subarray(plan.moovOffset + plan.oldMoovSize), plan.moovOffset + plan.newMoov.length);
     return out;
   }
-  window.MAGemMP4Writer = Object.freeze({ read, readFromFile, readRecordingDate, prepareWrite, buildFile, tagName: TAG_NAME });
+  window.MAGemMP4Writer = Object.freeze({ read, readFolder: bytes => read(bytes, FOLDER_TAG_NAME), readFromFile, readRecordingDate, prepareWrite, prepareWriteFolder: (bytes, value) => prepareWrite(bytes, value, FOLDER_TAG_NAME), buildFile, tagName: TAG_NAME, folderTagName: FOLDER_TAG_NAME });
 })();
