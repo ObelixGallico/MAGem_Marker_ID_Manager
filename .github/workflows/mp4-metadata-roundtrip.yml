@@ -1,0 +1,23 @@
+name: MP4 metadata round-trip (DEV)
+
+on:
+  push:
+    branches:
+      - dev/magem-marker-id-rename
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  roundtrip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test MP4 metadata writer and reader
+        run: node tests/mp4-metadata-roundtrip.test.cjs
