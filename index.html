@@ -12,7 +12,7 @@
 <section class="panel"><div class="toolbar"><strong>2. Elenco dei filmati e metadati</strong><label>Ordina <select id="sort" disabled><option value="az">Per nome A→Z</option><option value="za">Per nome Z→A</option><option value="new">Dal più recente</option><option value="old">Dal meno recente</option></select></label></div><ul id="files"><li class="note">Nessun filmato elencato.</li></ul></section>
 <section class="panel"><strong>3. Verifica selezione tramite handle</strong><p class="note">Ogni lettura recupera il file direttamente dall'handle conservato durante la scansione. I metadati vengono letti in sola lettura, un video alla volta.</p><p id="selection">Nessun file selezionato.</p></section>
 <p class="note">Questo test crea una copia separata del video scelto e scrive MAGem_Marker_ID e MAGem_Folder_ID esclusivamente nella copia. Rilegge i metadati e verifica l'identità dell'ID. Non modifica mai il file sorgente; non calcola SHA-256 e non crea JSON. Elaborazione di un solo video alla volta.</p>
-</main><script src="mp4-reader.js"></script><script src="mp4-writer.js"></script><script src="folder-registry.js"></script><script>
+</main><script src="mp4-reader.js?v=20261216-1"></script><script src="mp4-writer.js?v=20261216-2"></script><script src="folder-registry.js?v=20261216-1"></script><script>
 // DESCRIZIONE: prototipo isolato per enumerare MP4 e verificare la selezione tramite handle diretto.
 // MOTIVO: misurare accesso, prestazioni e affidabilità su Android prima di introdurre lettura/scrittura MP4.
 // DATA: 2026-12-09
