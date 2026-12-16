@@ -237,7 +237,7 @@
   }
   function prepareWrite(bytes, value, tagName = TAG_NAME) {
     const valid = typeof value === "string" && (tagName === TAG_NAME
-      ? /^\\d{8}_\\d{6}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+      ? /^\d{8}_\d{6}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
       : tagName === FOLDER_TAG_NAME && /^MAGem_Folder_ID_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value));
     if (!valid) fail("formato " + tagName + " non valido.");
     const { moov, moovChildren, mdats, requiresOffsetAdjustment, metas } = locate(bytes);
