@@ -1,4 +1,8 @@
 /* MAGem Marker ID Manager — lettore MP4 in sola lettura
+ * MODIFICA: 17/12/2026 - 00:10 CET
+ * DESCRIZIONE: confronta i valori degli identificatori tra i box meta, non i riferimenti agli oggetti JavaScript.
+ * MOTIVO: evitare falsi conflitti quando un MP4 contiene più box meta coerenti e rilevare conflitti reali per ciascun ID.
+ * AMBITO: solo DEV, lettura in sola lettura
  * MODIFICA: 16/12/2026 - 22:20 CET
  * DESCRIZIONE: legge anche MAGem_Folder_ID mantenendo la lettura del vecchio MAGem_ID.
  * MOTIVO: verificare entrambi gli identificatori durante la migrazione.
@@ -94,11 +98,16 @@
   }
   function read(arrayBuffer){
     const b=new Uint8Array(arrayBuffer), found=locate(b);
-    const ids=found.metas.map(readMeta).filter(x=>x!==null);
-    if(ids.length>1&&new Set(ids).size>1)fail("metadati MAGem_Marker_ID discordanti");
-    const records=ids.filter(Boolean);
+    const records=found.metas.map(readMeta).filter(Boolean);
+    for (const [field, label] of [
+      ["magemMarkerId", "MAGem_Marker_ID"],
+      ["magemFolderId", "MAGem_Folder_ID"],
+      ["legacyMagemId", "MAGem_ID"]
+    ]) {
+      const values=records.map(record=>record[field]).filter(Boolean);
+      if(new Set(values).size>1)fail("valori " + label + " discordanti tra i box MP4");
+    }
     const canonical=records.map(x=>x.magemMarkerId).filter(Boolean);
-    if(new Set(canonical).size>1)fail("identificatori video discordanti tra i box MP4");
     return {magemMarkerId:canonical.at(-1)||null,
       magemFolderId:records.map(x=>x.magemFolderId).filter(Boolean).at(-1)||null,
       legacyMagemId:records.map(x=>x.legacyMagemId).filter(Boolean).at(-1)||null,
